@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Study App</title>
+
+<style>
+
+body{
+font-family:Arial;
+margin:0;
+background:#eef2ff;
+text-align:center;
+}
+
+header{
+background:#4338ca;
+color:white;
+padding:15px;
+font-size:24px;
+}
+
+.container{
+max-width:900px;
+margin:auto;
+padding:20px;
+}
+
+button{
+width:90%;
+padding:15px;
+margin:8px;
+font-size:18px;
+border:none;
+border-radius:10px;
+background:#4338ca;
+color:white;
+}
+
+input{
+width:90%;
+padding:12px;
+margin:6px;
+border-radius:8px;
+border:1px solid #ccc;
+}
+
+.card{
+background:white;
+padding:40px;
+margin:20px auto;
+border-radius:10px;
+box-shadow:0 4px 10px rgba(0,0,0,0.2);
+font-size:22px;
+cursor:pointer;
+max-width:400px;
+}
+
+.set{
+background:white;
+margin:10px;
+padding:12px;
+border-radius:10px;
+box-shadow:0 3px 10px rgba(0,0,0,.15);
+}
+
+.matchGrid{
+display:grid;
+grid-template-columns:repeat(4,1fr);
+gap:10px;
+margin-top:20px;
+}
+
+.matchCard{
+background:white;
+padding:20px;
+border-radius:6px;
+cursor:pointer;
+box-shadow:0 2px 6px rgba(0,0,0,.2);
+}
+
+.hidden{
+display:none;
+}
+
+#leaderboard{
+background:white;
+padding:15px;
+border-radius:10px;
+margin:20px;
+box-shadow:0 3px 10px rgba(0,0,0,.2);
+}
+
+</style>
+</head>
+
+<body>
+
+<header>Ultimate Study App</header>
+
+<div class="container">
+
+<div id="home">
+
+<h2>Create Study Set</h2>
+
+<input id="setName" placeholder="Set name">
+<button onclick="createSet()">Create</button>
+
+<h3>Generate Flashcards From Topic</h3>
+
+<input id="topicInput" placeholder="Example: Solar System">
+<button onclick="generateCards()">Generate</button>
+
+<h2>Your Sets</h2>
+
+<div id="sets"></div>
+
+<h3 id="progress"></h3>
+
+<h2>Live Competition</h2>
+
+<input id="playerName" placeholder="Your name">
+<button onclick="hostGame()">Host Game</button>
+
+<input id="gameCodeInput" placeholder="Enter game code">
+<button onclick="joinGame()">Join Game</button>
+
+</div>
+
+<div id="study" class="hidden">
+
+<h2 id="setTitle"></h2>
+
+<div id="flashcard" class="card" onclick="flipCard()"></div>
+
+<button onclick="nextCard()">Next</button>
+<button onclick="startQuiz()">Quiz</button>
+<button onclick="startTimedQuiz()">Timed Quiz</button>
+<button onclick="startMatch()">Match Game</button>
+<button onclick="goHome()">Back</button>
+
+</div>
+
+<div id="quiz" class="hidden">
+
+<h2 id="quizTitle">Quiz</h2>
+
+<div id="question"></div>
+
+<input id="quizAnswer" placeholder="Answer">
+
+<button onclick="submitAnswer()">Submit</button>
+
+<h3 id="score"></h3>
+<h3 id="timer"></h3>
+
+<button onclick="goHome()">Back</button>
+
+</div>
+
+<div id="match" class="hidden">
+
+<h2>Match Game</h2>
+
+<div id="matchGrid" class="matchGrid"></div>
+
+<h3 id="matchScore"></h3>
+
+<button onclick="goHome()">Back</button>
+
+</div>
+
+<div id="liveGame" class="hidden">
+
+<h2 id="liveQuestion"></h2>
+
+<input id="liveAnswer" placeholder="Answer">
+
+<button onclick="submitLiveAnswer()">Submit</button>
+
+<h3>Leaderboard</h3>
+
+<div id="leaderboard"></div>
+
+</div>
+
+</div>
+
+<script>
+
+let sets=JSON.parse(localStorage.getItem("studySets"))||{}
+let stats=JSON.parse(localStorage.getItem("studyStats"))||{correct:0,total:0}
+
+let currentSet=null
+let currentIndex=0
+let showingAnswer=false
+
+let quizIndex=0
+let quizScore=0
+let timerInterval=null
+let timeLeft=0
+
+let matchFirst=null
+let matchPairs=0
+
+let livePlayers=[]
+let liveGameCode=null
+let liveQuestionIndex=0
+
+function save(){
+
+localStorage.setItem("studySets",JSON.stringify(sets))
+localStorage.setItem("studyStats",JSON.stringify(stats))
+
+}
+
+function renderSets(){
+
+let container=document.getElementById("sets")
+container.innerHTML=""
+
+for(let name in sets){
+
+let div=document.createElement("div")
+div.className="set"
+
+div.innerHTML=`
+<b>${name}</b><br>
+<button onclick="openSet('${name}')">Study</button>
+<button onclick="addCard('${name}')">Add Card</button>
+`
+
+container.appendChild(div)
+
+}
+
+document.getElementById("progress").innerText=
+"Progress: "+stats.correct+" correct out of "+stats.total
+
+}
+
+function createSet(){
+
+let name=document.getElementById("setName").value
+if(!name) return
+
+sets[name]=[]
+
+save()
+renderSets()
+
+setName.value=""
+
+}
+
+function openSet(name){
+
+currentSet=name
+currentIndex=0
+showingAnswer=false
+
+home.classList.add("hidden")
+study.classList.remove("hidden")
+
+setTitle.innerText=name
+
+showCard()
+
+}
+
+function showCard(){
+
+let cards=sets[currentSet]
+let card=document.getElementById("flashcard")
+
+if(cards.length===0){
+card.innerText="No cards yet"
+return
+}
+
+card.innerText=showingAnswer ? cards[currentIndex].a : cards[currentIndex].q
+
+}
+
+function flipCard(){
+showingAnswer=!showingAnswer
+showCard()
+}
+
+function nextCard(){
+
+let cards=sets[currentSet]
+
+currentIndex++
+
+if(currentIndex>=cards.length)
+currentIndex=0
+
+showingAnswer=false
+showCard()
+
+}
+
+function addCard(set){
+
+let q=prompt("Question?")
+let a=prompt("Answer?")
+
+if(!q||!a) return
+
+sets[set].push({q:q,a:a})
+
+save()
+renderSets()
+
+}
+
+function startQuiz(){
+
+quizIndex=0
+quizScore=0
+
+study.classList.add("hidden")
+quiz.classList.remove("hidden")
+
+showQuestion()
+
+}
+
+function startTimedQuiz(){
+
+quizIndex=0
+quizScore=0
+timeLeft=30
+
+study.classList.add("hidden")
+quiz.classList.remove("hidden")
+
+timerInterval=setInterval(()=>{
+
+timeLeft--
+timer.innerText="Time: "+timeLeft
+
+if(timeLeft<=0){
+clearInterval(timerInterval)
+finishQuiz()
+}
+
+},1000)
+
+showQuestion()
+
+}
+
+function showQuestion(){
+
+let cards=sets[currentSet]
+
+if(quizIndex>=cards.length){
+finishQuiz()
+return
+}
+
+question.innerText=cards[quizIndex].q
+quizAnswer.value=""
+
+}
+
+function submitAnswer(){
+
+let cards=sets[currentSet]
+let user=quizAnswer.value
+
+stats.total++
+
+if(user.toLowerCase()==cards[quizIndex].a.toLowerCase()){
+quizScore++
+stats.correct++
+}
+
+quizIndex++
+
+save()
+
+score.innerText="Score: "+quizScore
+
+showQuestion()
+
+}
+
+function finishQuiz(){
+
+clearInterval(timerInterval)
+
+question.innerText="Finished!"
+score.innerText="Final Score: "+quizScore
+
+}
+
+function startMatch(){
+
+study.classList.add("hidden")
+match.classList.remove("hidden")
+
+let cards=sets[currentSet]
+let grid=matchGrid
+
+grid.innerHTML=""
+
+let deck=[]
+
+cards.forEach(c=>{
+deck.push({text:c.q,id:c.q})
+deck.push({text:c.a,id:c.q})
+})
+
+deck.sort(()=>Math.random()-0.5)
+
+deck.forEach(card=>{
+
+let div=document.createElement("div")
+div.className="matchCard"
+div.innerText=card.text
+
+div.onclick=()=>matchClick(div,card)
+
+grid.appendChild(div)
+
+})
+
+matchPairs=0
+matchFirst=null
+
+}
+
+function matchClick(div,card){
+
+if(!matchFirst){
+
+matchFirst={div,card}
+div.style.background="#c7d2fe"
+
+}else{
+
+if(matchFirst.card.id===card.id && matchFirst.div!==div){
+
+div.style.background="#86efac"
+matchFirst.div.style.background="#86efac"
+
+matchPairs++
+
+if(matchPairs===sets[currentSet].length){
+matchScore.innerText="You matched them all!"
+}
+
+}else{
+
+matchFirst.div.style.background="white"
+
+}
+
+matchFirst=null
+
+}
+
+}
+
+function generateCards(){
+
+let topic=topicInput.value
+if(!topic) return
+
+let name=topic+" Set"
+
+sets[name]=[
+{q:topic+" definition",a:"Basic meaning of "+topic},
+{q:"Example of "+topic,a:"Example related to "+topic},
+{q:"Why is "+topic+" important?",a:"It helps understand "+topic},
+{q:"Key fact about "+topic,a:"Important detail about "+topic}
+]
+
+save()
+renderSets()
+
+}
+
+function hostGame(){
+
+liveGameCode=Math.floor(1000+Math.random()*9000)
+
+alert("Game Code: "+liveGameCode)
+
+livePlayers=[]
+joinGame()
+
+}
+
+function joinGame(){
+
+let name=playerName.value||"Player"
+
+livePlayers.push({name:name,score:0})
+
+home.classList.add("hidden")
+liveGame.classList.remove("hidden")
+
+startLiveQuestion()
+
+}
+
+function startLiveQuestion(){
+
+let cards=Object.values(sets)[0]
+
+if(!cards) return
+
+liveQuestion.innerText=cards[liveQuestionIndex].q
+
+}
+
+function submitLiveAnswer(){
+
+let cards=Object.values(sets)[0]
+
+let ans=liveAnswer.value
+
+let player=livePlayers[0]
+
+if(ans.toLowerCase()==cards[liveQuestionIndex].a.toLowerCase()){
+player.score++
+}
+
+liveQuestionIndex++
+
+updateLeaderboard()
+
+startLiveQuestion()
+
+}
+
+function updateLeaderboard(){
+
+let html=""
+
+livePlayers
+.sort((a,b)=>b.score-a.score)
+.forEach(p=>{
+html+=`<div>${p.name} — ${p.score}</div>`
+})
+
+leaderboard.innerHTML=html
+
+}
+
+function goHome(){
+
+study.classList.add("hidden")
+quiz.classList.add("hidden")
+match.classList.add("hidden")
+liveGame.classList.add("hidden")
+
+home.classList.remove("hidden")
+
+renderSets()
+
+}
+
+renderSets()
+
+</script>
+
+</body>
+</html>
